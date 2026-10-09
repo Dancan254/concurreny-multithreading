@@ -142,7 +142,8 @@ flowchart LR
 | 21 | [Virtual threads](lessons/part-5-modern-java/21-virtual-threads.md) | Mounting, carriers, pinning, and when *not* to use them |
 | 22 | [Structured concurrency](lessons/part-5-modern-java/22-structured-concurrency.md) | `StructuredTaskScope`, fail-fast, and joiners *(preview)* |
 | 23 | [Concurrency patterns](lessons/part-5-modern-java/23-concurrency-patterns.md) | Producer-consumer, bulkhead, scatter-gather, and circuit breaker |
-| 24 | [Debugging & testing](lessons/part-5-modern-java/24-debugging-and-testing.md) | JSON thread dumps, JFR, and stress tests |
+| 24 | [Debugging & testing](lessons/part-5-modern-java/24-debugging-and-testing.md) | Reading thread dumps, `top -H`, JFR, JConsole, and stress tests |
+| A | [Diagnostics toolbox](lessons/appendix-diagnostics-toolbox.md) | Appendix: VisualVM, Mission Control, remote JMX, `jstat`, `jhsdb`, Actuator, and containers |
 | 25 | [Capstone](lessons/part-5-modern-java/25-capstone.md) | A concurrent word counter that uses it all |
 
 </details>
