@@ -249,7 +249,7 @@ java.util.Arrays.copyOf(byte[], int)                                            
 
 ### JDK Mission Control
 
-JMC is the GUI for `.jfr` files, downloaded separately from [jdk.java.net/jmc](https://jdk.java.net/jmc/) or with your JDK distribution. Open a recording and start with **Automated Analysis**, which flags common problems such as heavy contention and long GC pauses. Then look at the **Threads** page (a timeline coloured by state: running, blocked, parked, sleeping), **Lock Instances** (the contended monitors) and **Method Profiling** (a flame graph). Everything in it comes from the same events that `jfr view` reads. The command line is faster for one question, and JMC is better for exploring when you don't know what you're looking for.
+JMC is the GUI for `.jfr` files, downloaded separately from [jdk.java.net/jmc](https://jdk.java.net/jmc/) or with your JDK distribution. Open a recording and start with **Automated Analysis**, which flags common problems such as heavy contention and long GC pauses. Then look at the **Threads** page (a timeline coloured by state: running, blocked, parked, sleeping), **Lock Instances** (the contended monitors) and **Method Profiling** (a flame graph). Everything in it comes from the same events that `jfr view` reads. The command line is faster for one question, and JMC is better for exploring when you don't know what you're looking for. The **[JMC guide](appendix-jdk-mission-control.md)** covers installing it and using it step by step.
 
 ---
 

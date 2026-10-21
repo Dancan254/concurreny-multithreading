@@ -144,6 +144,7 @@ flowchart LR
 | 23 | [Concurrency patterns](lessons/part-5-modern-java/23-concurrency-patterns.md) | Producer-consumer, bulkhead, scatter-gather, and circuit breaker |
 | 24 | [Debugging & testing](lessons/part-5-modern-java/24-debugging-and-testing.md) | Reading thread dumps, `top -H`, JFR, JConsole, and stress tests |
 | A | [Diagnostics toolbox](lessons/appendix-diagnostics-toolbox.md) | Appendix: VisualVM, Mission Control, remote JMX, `jstat`, `jhsdb`, Actuator, and containers |
+| B | [JDK Mission Control](lessons/appendix-jdk-mission-control.md) | Appendix: install JMC, open a JFR recording, and find locks, CPU hogs and pinning |
 | 25 | [Capstone](lessons/part-5-modern-java/25-capstone.md) | A concurrent word counter that uses it all |
 
 </details>

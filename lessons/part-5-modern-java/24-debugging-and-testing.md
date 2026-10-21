@@ -675,7 +675,7 @@ jdk.VirtualThreadPinned {
 
 One thread ran the initializer and slept inside it (`<clinit> on stack`). The other three waited for that initialization to finish. All four held a carrier for about 100 ms. With four carriers, that's a stalled scheduler. The fix is to keep blocking I/O out of `static` initializers: load the configuration explicitly at startup, or lazily in a normal method.
 
-When you'd rather click than type, JDK Mission Control opens the same `.jfr` files in a GUI. See the appendix.
+When you'd rather click than type, JDK Mission Control opens the same `.jfr` files in a GUI. See the [JMC guide](../appendix-jdk-mission-control.md).
 
 ---
 

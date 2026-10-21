@@ -106,6 +106,7 @@ flowchart LR
 | 23 | [Concurrency patterns](part-5-modern-java/23-concurrency-patterns.md) |
 | 24 | [Debugging and testing concurrent code](part-5-modern-java/24-debugging-and-testing.md) |
 | A | [Appendix: the diagnostics toolbox](appendix-diagnostics-toolbox.md) |
+| B | [Appendix: JDK Mission Control](appendix-jdk-mission-control.md) |
 | 25 | [Capstone: a concurrent word counter](part-5-modern-java/25-capstone.md) |
 
 ## Part 6: Final Exam

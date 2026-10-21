@@ -13,6 +13,8 @@
 
 So far, concurrency has mostly been about *waiting* well: overlapping I/O and coordinating threads. Fork/Join is about *computing* faster. It's for CPU-bound work on big data, such as summing, searching, sorting, image processing and simulations, where the goal is to use every core at once.
 
+Picture a teacher with 1,000 exams to mark and a room of assistants. The teacher doesn't count out 1,000 ÷ N piles in advance. They split the stack in half, hand one half off, and keep splitting their own half until a pile is small enough to just mark. Any assistant who runs out of work walks over and takes a big pile from someone who is still busy. That's Fork/Join: **split until small, work on the pieces in parallel, let idle workers take work from busy ones.**
+
 It's also the engine under parallel streams (Lesson 20) and the default pool for `CompletableFuture` (Lesson 18). Knowing how it works explains when those tools help and when they hurt.
 
 ---
@@ -35,51 +37,69 @@ flowchart TD
 
 Each task asks itself one question: *am I small enough to just do the work?*
 
-- **Yes:** compute the answer directly, one step after another.
+- **Yes:** compute the answer directly with a plain loop.
 - **No:** split into two halves, run them in parallel, and combine their answers.
+
+In code, every Fork/Join task has this shape:
 
 ```java
 if (problem is small) {
     return solveDirectly();
 }
 split into left and right;
-left.fork();                     // hand the left half to the pool
-rightResult = right.compute();   // do the right half on this thread
-leftResult = left.join();        // wait for (or help with) the left half
+left.fork();                     // 1. put the left half on the queue, where another thread can pick it up
+rightResult = right.compute();   // 2. work on the right half yourself, right now
+leftResult = left.join();        // 3. collect the left half's answer (running it yourself if nobody took it)
 return combine(leftResult, rightResult);
 ```
 
-`RecursiveTask<V>` returns a value, and `RecursiveAction` returns nothing, for example when it modifies an array in place.
+The order of those three lines is the whole trick. Between steps 1 and 3, *two* halves are in progress: yours, and the one you forked. Swap steps 2 and 3 and you'd wait for the left half before starting the right one, which is just a sequential loop with extra overhead.
+
+Pick the base class by what the task produces:
+
+| Class | `compute()` returns | Use it when |
+|---|---|---|
+| `RecursiveTask<V>` | a `V` | each piece produces a result to combine (a count, a sum, a max) |
+| `RecursiveAction` | nothing | each piece changes its own slice of data in place (sorting, scaling an array) |
 
 ### Work stealing
 
-A `ForkJoinPool` gives **every worker thread its own double-ended queue (deque)**:
-
-- A worker pushes the subtasks it forks onto the *head* of its own deque, and takes its next task from the head as well (last in, first out). Recently forked tasks are still warm in the CPU cache.
-- A worker with nothing to do **steals** from the *tail* of another worker's deque. The tail holds the oldest, biggest tasks, so one steal gives the thief a large chunk of work, and thieves rarely collide with the owner working at the other end.
+That split-and-fork pattern creates thousands of small tasks. A normal executor would put them all in one shared queue, and every thread would compete for its lock. A `ForkJoinPool` avoids that by giving **every worker thread its own double-ended queue (deque)**, with the owner and everyone else working at opposite ends:
 
 ```mermaid
 flowchart LR
     subgraph W1["worker 1 (busy)"]
-        D1["deque: head [small] [medium] [BIG] tail"]
+        direction LR
+        H["head: newest, smallest<br/>(owner pushes and pops here)"] --- M["[small] [medium] [BIG]"] --- T["tail: oldest, biggest<br/>(thieves take from here)"]
     end
-    subgraph W2["worker 2 (idle)"]
-        D2["deque: empty"]
-    end
-    W2 -- "steals BIG from the tail" --> D1
+    W2["worker 2 (idle)"] -- "steals BIG" --> T
 ```
 
-Uneven work balances itself: threads that finish early steal from threads that are behind. And `join()` inside a fork/join task doesn't just block. The waiting worker runs other queued tasks while it waits.
+1. **The owner works at the head.** Every task a worker forks goes onto the head of its own deque, and it takes its next task from the head as well (last in, first out). Those are the tasks it created most recently, so their data is probably still in the CPU cache.
+2. **Thieves take from the tail.** An idle worker picks another worker's deque and takes the task at the tail. Tasks near the tail were forked earliest, when the problem hadn't been split much yet, so they are the *biggest* pieces. One steal gives the thief plenty to do, and it will split that piece further on its own deque.
+3. **Opposite ends mean few collisions.** The owner and the thief rarely reach for the same task, so they almost never have to contend for it.
+
+The result is that uneven work balances itself: threads that finish early steal from threads that are behind. There's one more detail: `join()` inside a fork/join task doesn't just block. While it waits, the worker runs other queued tasks, so a thread waiting on a result is still doing useful work.
 
 ### The common pool
 
-`ForkJoinPool.commonPool()` is a JVM-wide pool with **cores − 1** threads (the thread that calls `invoke` joins in as well). Parallel streams and `CompletableFuture`'s default async methods share it. You can create your own pool with `new ForkJoinPool(parallelism)`.
+`ForkJoinPool.commonPool()` is a JVM-wide pool with **cores − 1** worker threads. It's one fewer than the number of cores because the thread that calls `invoke` helps with the work too, so together they use every core. Parallel streams and `CompletableFuture`'s default async methods share this pool. When you need an isolated pool, create your own with `new ForkJoinPool(parallelism)`.
+
+### Fork/Join or a normal executor?
+
+| Your work looks like | Use |
+|---|---|
+| One big CPU-bound job that splits recursively into similar pieces | `ForkJoinPool` with a `RecursiveTask` / `RecursiveAction` |
+| Many independent tasks that don't split (requests, jobs, messages) | an `ExecutorService` (Lesson 10) |
+| Many tasks that mostly wait on I/O | virtual threads (Lesson 21) |
 
 ---
 
 ## Hands-on
 
 ### 1. Counting primes with Fork/Join
+
+The job: count the primes below 5,000,000, once on a single thread and once with Fork/Join, and compare the times.
 
 `ForkJoinPrimes.java`:
 
@@ -142,6 +162,8 @@ class PrimeCountTask extends RecursiveTask<Long> {
 }
 ```
 
+Read `compute()` against the template from the concept section. It's the same shape line for line: a threshold check, a split at the midpoint, then fork, compute, join. `countDirectly` is the plain loop that runs at the leaves, and the sequential run reuses it, so both versions do exactly the same arithmetic.
+
 On a 12-core machine:
 
 ```
@@ -150,18 +172,18 @@ fork/join:  348513 primes in 707 ms
 common pool parallelism: 11
 ```
 
-About 5.5 times faster. Things to notice in the code:
+Same answer, about 5.5 times faster. Your numbers will vary with your core count, so run it a few times. Things to notice:
 
-- **`left.fork(); right.compute(); left.join();`** is the idiomatic order. The current thread does half the work itself instead of forking both halves and sitting idle. Calling `join()` *before* `compute()` would make the halves run one after the other.
+- **`invoke`** submits the root task and blocks until the result is ready. It's how ordinary code outside the pool starts a Fork/Join computation.
+- **The threshold of 50,000** means the range of about 5,000,000 is halved 7 times, which gives 128 leaf tasks: roughly ten per core, enough for work stealing to balance the load.
+- **Uneven work is fine.** Big numbers take longer to test than small ones, so the upper half of the range is more work than the lower half. Nobody had to plan for that. Work stealing evens it out.
 - **`(from + to) >>> 1`** finds the midpoint without the integer overflow that `(from + to) / 2` can cause for very large indexes.
-- Numbers near 5,000,000 take longer to test than small ones, so the halves aren't equal work. Work stealing evens this out on its own.
-- `invoke` runs the task and waits for its result.
 
 ### 2. Granularity: where do you stop splitting?
 
-This is the most important tuning decision in Fork/Join, and a central idea in chapter 3 of Jay Wang's book. Split too finely, and you spend more time creating and scheduling tasks than doing work. Split too coarsely, and some cores sit idle.
+The threshold is the most important tuning decision in Fork/Join (chapter 3 of Jay Wang's book spends a lot of time on it). Split too finely, and you spend more time creating and scheduling tasks than doing work. Split too coarsely, and some cores sit idle.
 
-`ThresholdMatters.java` sums 20 million numbers with four different thresholds, and keeps the best of five runs for each:
+`ThresholdMatters.java` sums 20 million numbers with four different thresholds and keeps the best of five runs for each. The threshold is a constructor parameter here only so the experiment can vary it. In real code it's a constant, as in `PrimeCountTask`.
 
 ```java
 void main() {
@@ -193,17 +215,23 @@ class SumTask extends RecursiveTask<Long> {
     @Override
     protected Long compute() {
         if (to - from <= threshold) {
-            long sum = 0;
-            for (int i = from; i < to; i++) {
-                sum += numbers[i];
-            }
-            return sum;
+            return sumDirectly();
         }
         int middle = (from + to) >>> 1;
         SumTask left = new SumTask(numbers, from, middle, threshold);
+        SumTask right = new SumTask(numbers, middle, to, threshold);
         left.fork();
-        long rightResult = new SumTask(numbers, middle, to, threshold).compute();
-        return left.join() + rightResult;
+        long rightSum = right.compute();
+        long leftSum = left.join();
+        return leftSum + rightSum;
+    }
+
+    private long sumDirectly() {
+        long sum = 0;
+        for (int i = from; i < to; i++) {
+            sum += numbers[i];
+        }
+        return sum;
     }
 }
 ```
@@ -215,11 +243,18 @@ threshold     100,000 ->   17 ms
 threshold  20,000,000 ->   34 ms
 ```
 
-- **10**: about two million tiny tasks. The overhead of creating them is larger than the work.
-- **20,000,000**: never splits, so it runs on a single thread.
-- **1,000 to 100,000**: the sweet spot.
+The number of leaf tasks explains every line:
 
-A common starting point is to aim for somewhere between 10,000 and 100,000 basic operations per leaf task, or `size / (parallelism × 4)` so each core gets several chunks to balance. Then **measure**. Adding numbers is so cheap that memory bandwidth quickly becomes the limit, which is why the best result here is only about 3 times faster than one thread.
+| Threshold | Leaf tasks | What happens |
+|---|---|---|
+| 10 | about 2 million | Each leaf adds up 10 numbers. Creating, queueing and joining it costs far more than that. **Slowest.** |
+| 1,000 | about 33,000 | Each leaf does real work, and there are plenty to share out. **Sweet spot.** |
+| 100,000 | 256 | Bigger leaves, still about 20 per core. **Sweet spot.** Run it a few times and these two will swap places. |
+| 20,000,000 | 1 | Never splits, so one thread does everything. Same as a plain loop. |
+
+A good starting point is 10,000 to 100,000 basic operations per leaf task, or `size / (parallelism × 4)` so each core gets several chunks to balance. Then **measure**, because there's no universal number.
+
+Notice that the best result is only about 3 times faster than one thread, compared with 5.5 times for the primes. Adding two numbers is so cheap that the cores spend most of their time waiting for memory, and memory bandwidth doesn't scale with the number of cores. The more work you do per element, the more Fork/Join pays off.
 
 ---
 
@@ -249,7 +284,7 @@ A common starting point is to aim for somewhere between 10,000 and 100,000 basic
 <details>
 <summary>Reveal answer</summary>
 
-The current thread would otherwise fork both halves and sit idle waiting for them. Computing one half itself keeps it busy and halves the number of tasks created.
+If you fork both halves, the current thread has nothing left to do and just waits for them. Computing one half itself keeps it busy, and it saves a trip through the deque for every split.
 
 </details>
 
