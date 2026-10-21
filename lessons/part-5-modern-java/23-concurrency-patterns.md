@@ -232,6 +232,9 @@ class CircuitBreaker {
     }
 
     <T> T call(Callable<T> action, Supplier<T> fallback) {
+        if (state.get() == State.HALF_OPEN) {
+            return fallback.get();
+        }
         if (state.get() == State.OPEN) {
             if (System.nanoTime() - openedAtNanos < openDuration.toNanos()) {
                 return fallback.get();
@@ -297,6 +300,7 @@ Calls 4 and 5 never touched the inventory service. They got the fallback instant
 Concurrency details worth noticing:
 
 - **`compareAndSet(OPEN, HALF_OPEN)`** lets exactly one thread make the trial call. Every other thread that arrives at the same moment loses the CAS and gets the fallback. That's Lesson 12's CAS doing real work.
+- **The `HALF_OPEN` check at the top** covers the threads that arrive *while* the trial call is still running. Without it, they would see `HALF_OPEN`, skip the `OPEN` branch, and all call the service that's still recovering.
 - `openedAtNanos` is `volatile` so that every thread sees when the circuit opened (Lesson 07).
 - `System.nanoTime()` is used for measuring elapsed time. Unlike `currentTimeMillis()`, it doesn't jump when the system clock changes.
 - The fields aren't all updated as one atomic unit, so under heavy contention the counts can be off by one. That's usually acceptable for a breaker. Production libraries use sliding windows of recent calls instead of a simple counter.
@@ -368,7 +372,7 @@ So that one slow or failing source can't delay or fail the whole result. Each re
 <details>
 <summary>Reveal answer</summary>
 
-When the cool-down ends, many threads may arrive at the same moment. The CAS guarantees that exactly one wins and makes the trial call, while the others get the fallback. With `set`, all of them would call the service that's still recovering.
+When the cool-down ends, many threads may arrive at the same moment. The CAS guarantees that exactly one wins and makes the trial call, while the others get the fallback. With `set`, all of them would call the service that's still recovering. (Threads that arrive later, while the trial is still running, are stopped by the separate `HALF_OPEN` check at the top of `call`.)
 
 </details>
 
