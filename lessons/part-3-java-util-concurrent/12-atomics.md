@@ -6,6 +6,7 @@
 - **Compare-and-set (CAS)**, the single CPU instruction behind every atomic class
 - How to write a CAS retry loop, and the built-in helpers (`updateAndGet`, `accumulateAndGet`) that write it for you
 - When `LongAdder` beats `AtomicLong`, and how `AtomicReference` makes updates to whole objects atomic
+- Two traps below the API: the **ABA problem** and **false sharing**
 
 ---
 
@@ -235,6 +236,96 @@ About 16 times faster in this run. (This is a rough timing, not a proper benchma
 | Under very heavy contention | Many wasted retries (`LongAdder` fixes this for counters) | Threads queue in an orderly way |
 | Composing two updates | Not possible. Two atomics are not atomic together. | Easy: put both inside one lock |
 
+### 5. The ABA problem
+
+CAS asks "is the value still what I read?". It can't ask "has *anything happened* since I read it?". If another thread changes the value from A to B and back to A in between, your CAS still succeeds, because the value looks unchanged.
+
+`AbaProblem.java`:
+
+```java
+void main() throws InterruptedException {
+    var plain = new AtomicReference<>("A");
+    var stamped = new AtomicStampedReference<>("A", 0);
+
+    String plainSeen = plain.get();
+    int[] stampHolder = new int[1];
+    String stampedSeen = stamped.get(stampHolder);
+    int stampSeen = stampHolder[0];
+
+    Thread other = Thread.ofPlatform().start(() -> {
+        plain.set("B");
+        plain.set("A");
+        stamped.compareAndSet("A", "B", 0, 1);
+        stamped.compareAndSet("B", "A", 1, 2);
+    });
+    other.join();
+
+    IO.println("plain sees " + plain.get() + ", CAS from A succeeds? " + plain.compareAndSet(plainSeen, "C"));
+    IO.println("stamped sees " + stamped.getReference() + " at stamp " + stamped.getStamp()
+            + ", CAS from A at stamp " + stampSeen + " succeeds? "
+            + stamped.compareAndSet(stampedSeen, "C", stampSeen, stampSeen + 1));
+}
+```
+
+```
+plain sees A, CAS from A succeeds? true
+stamped sees A at stamp 2, CAS from A at stamp 0 succeeds? false
+```
+
+The `AtomicReference` CAS succeeds even though two updates happened since `main` read it. `AtomicStampedReference` pairs the reference with a version number (the **stamp**) that every update increments, so the CAS fails: the value is back to A, but the stamp has moved from 0 to 2. (`get(stampHolder)` returns the reference and writes the stamp into the array, so you read both in one atomic step.)
+
+For a counter, ABA doesn't matter: 5 is 5, whatever happened in between. It matters in lock-free data structures, where "A" is a reference to a node. A stack's `pop` reads the top node and its `next`, then CASes the top from that node to `next`. If, in between, the node was popped, other nodes were removed, and the same node was pushed back, the CAS succeeds and sets the top to a `next` that's no longer in the stack. Java's garbage collector makes this rarer than in C, because a node can't be freed and reused while any thread still holds a reference to it. It can still happen when your code reuses objects, for example from a pool.
+
+### 6. False sharing
+
+CPUs don't move single variables between cores. They move **cache lines**, usually 64 bytes. When two threads write two *different* variables that happen to sit in the same cache line, every write by one core invalidates the other core's copy of the whole line. The cores fight over the line even though they never touch each other's data.
+
+`FalseSharing.java` has two threads each increment their own slot in an `AtomicLongArray`, first in neighbouring slots and then in slots far apart:
+
+```java
+void main() throws InterruptedException {
+    var counters = new AtomicLongArray(32);
+    for (int run = 0; run < 3; run++) {
+        IO.println("neighbours (slots 0 and 1):  " + time(counters, 0, 1) + " ms");
+        IO.println("far apart  (slots 0 and 16): " + time(counters, 0, 16) + " ms");
+    }
+}
+
+long time(AtomicLongArray counters, int firstSlot, int secondSlot) throws InterruptedException {
+    long start = System.currentTimeMillis();
+    Thread first = Thread.ofPlatform().start(() -> hammer(counters, firstSlot));
+    Thread second = Thread.ofPlatform().start(() -> hammer(counters, secondSlot));
+    first.join();
+    second.join();
+    return System.currentTimeMillis() - start;
+}
+
+void hammer(AtomicLongArray counters, int slot) {
+    for (int i = 0; i < 50_000_000; i++) {
+        counters.incrementAndGet(slot);
+    }
+}
+```
+
+On a 12-core machine:
+
+```
+neighbours (slots 0 and 1):  5669 ms
+far apart  (slots 0 and 16): 2433 ms
+neighbours (slots 0 and 1):  5633 ms
+far apart  (slots 0 and 16): 2296 ms
+neighbours (slots 0 and 1):  5598 ms
+far apart  (slots 0 and 16): 2302 ms
+```
+
+The threads share no data in either case, yet neighbouring slots are about 2.4 times slower. Slots 0 and 1 are 8 bytes apart, so they're in the same cache line. Slots 0 and 16 are 128 bytes apart. (128, not 64, because some CPUs fetch cache lines in pairs.)
+
+Your numbers will vary more than in most samples. Over several runs on this laptop, neighbours were always slower, but by anywhere from 1.2 to 3.3 times. The cost depends on which cores the two threads land on: cores that share a cache pay less for passing a line back and forth than cores that don't. Run it a few times.
+
+The fix is **padding**: keep data that different threads write often at least a cache line apart. The JDK does this internally with the `@jdk.internal.vm.annotation.Contended` annotation, which `LongAdder` uses on its cells. That's part of why it scaled so well in section 4. Application code can't use that annotation without extra JVM flags, so in practice you use `LongAdder`, or give each thread its own counter and add them up at the end.
+
+You won't see false sharing in a normal profile, which just shows ordinary code running slowly. Suspect it when adding threads to code that shares nothing makes it *slower*, and confirm it with hardware tools such as `perf c2c` on Linux.
+
 ---
 
 ## Try it yourself
@@ -253,6 +344,8 @@ About 16 times faster in this run. (This is a rough timing, not a proper benchma
 - **Several atomics that must stay consistent with each other.** Each is atomic on its own, but the group isn't. Use one `AtomicReference` to an immutable object, or a lock.
 - **Using `LongAdder` for IDs or anything that needs an exact read.** `sum()` isn't a snapshot while writes are happening.
 - **Mutating the object inside an `AtomicReference`.** The reference is atomic, not the object's fields. Keep those objects immutable.
+- **Assuming a successful CAS means nothing changed.** The value may have gone A to B and back to A. Use `AtomicStampedReference` when that matters.
+- **Per-thread counters packed side by side**, such as one array slot per thread. They share cache lines and slow each other down. Use `LongAdder`.
 
 ---
 
@@ -303,6 +396,24 @@ Not safe. Each update is atomic on its own, but a reader can see one changed and
 
 </details>
 
+**6. What is the ABA problem, and how does `AtomicStampedReference` solve it?**
+
+<details>
+<summary>Reveal answer</summary>
+
+A thread reads A, another thread changes the value to B and back to A, and the first thread's CAS succeeds because the value looks unchanged. `AtomicStampedReference` adds a stamp that every update increments, and the CAS checks both the reference and the stamp, so it fails if anything happened in between.
+
+</details>
+
+**7. Two threads each increment their own counter and share nothing, yet adding the second thread makes both slower. What might be happening?**
+
+<details>
+<summary>Reveal answer</summary>
+
+False sharing. The two counters are probably in the same 64-byte cache line, so every write by one core invalidates the other core's copy. Move them at least a cache line apart, or use `LongAdder`, whose cells are padded.
+
+</details>
+
 ---
 
 ## Recap
@@ -312,5 +423,6 @@ Not safe. Each update is atomic on its own, but a reader can see one changed and
 - Prefer `updateAndGet`/`accumulateAndGet` to hand-written loops, and keep their lambdas pure.
 - `LongAdder` for hot counters that are written often and read rarely.
 - One variable: atomics. Several variables that must change together: a lock, or one atomic reference.
+- CAS can't see A→B→A changes (use a stamp when it matters), and variables written by different threads should not share a cache line.
 
 **Next: [Lesson 13, Explicit locks](13-explicit-locks.md)**

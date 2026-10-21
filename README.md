@@ -4,14 +4,14 @@
 
 ### From your first `Thread` to virtual threads and structured concurrency
 
-**27 lessons · 87 runnable programs · a quiz in every lesson · one final exam**
+**29 lessons · 97 runnable programs · a quiz in every lesson · one final exam · interview prep**
 
 [![Java](https://img.shields.io/badge/Java-25_LTS-f0196a?style=for-the-badge&logo=openjdk&logoColor=white)](https://openjdk.org/projects/jdk/25/)
 [![Build](https://img.shields.io/badge/build_tool-none_needed-12121f?style=for-the-badge&logo=apachemaven&logoColor=white)](#run-any-sample-in-one-command)
-[![Lessons](https://img.shields.io/badge/lessons-27-f0196a?style=for-the-badge&logo=bookstack&logoColor=white)](lessons/README.md)
-[![Samples](https://img.shields.io/badge/samples-87_verified-12121f?style=for-the-badge&logo=checkmarx&logoColor=white)](#every-sample-is-verified)
+[![Lessons](https://img.shields.io/badge/lessons-29-f0196a?style=for-the-badge&logo=bookstack&logoColor=white)](lessons/README.md)
+[![Samples](https://img.shields.io/badge/samples-97_verified-12121f?style=for-the-badge&logo=checkmarx&logoColor=white)](#every-sample-is-verified)
 
-[**Start the course →**](lessons/README.md) &nbsp;·&nbsp; [Final exam](lessons/part-6-final-exam/26-final-exam.md) &nbsp;·&nbsp; [Capstone](lessons/part-5-modern-java/25-capstone.md)
+[**Start the course →**](lessons/README.md) &nbsp;·&nbsp; [Final exam](lessons/part-6-final-exam/26-final-exam.md) &nbsp;·&nbsp; [Interview questions](lessons/part-6-final-exam/27-interview-questions.md) &nbsp;·&nbsp; [Capstone](lessons/part-5-modern-java/25-capstone.md)
 
 </div>
 
@@ -62,7 +62,7 @@ flowchart LR
     P2 --> P3["Part 3<br/>j.u.concurrent"]
     P3 --> P4["Part 4<br/>Async & parallel"]
     P4 --> P5["Part 5<br/>Modern Java"]
-    P5 --> P6["Part 6<br/>Final exam"]
+    P5 --> P6["Part 6<br/>Final exam and interviews"]
 
     style P0 fill:#12121f,stroke:#f0196a,color:#fff
     style P1 fill:#12121f,stroke:#f0196a,color:#fff
@@ -150,11 +150,13 @@ flowchart LR
 </details>
 
 <details open>
-<summary><b>Part 6 · Final exam</b></summary>
+<summary><b>Part 6 · Final exam and interviews</b></summary>
 
 | # | Lesson | You'll learn |
 |:-:|---|---|
 | 26 | [Final exam](lessons/part-6-final-exam/26-final-exam.md) | 30 questions: predict, spot the bug, pick the tool, explain |
+| 27 | [Interview questions](lessons/part-6-final-exam/27-interview-questions.md) | 48 questions by level (junior, mid, senior), from threads to profiling with JFR |
+| 28 | [Spot the bug](lessons/part-6-final-exam/28-spot-the-bug.md) | 20 code-reading questions by level, from wrong locks to reading a thread dump |
 
 </details>
 

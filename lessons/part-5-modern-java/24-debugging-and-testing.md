@@ -756,6 +756,7 @@ The debugger isn't useless for concurrent code. You just have to stop it from se
 - **Use non-suspending breakpoints as logging.** Uncheck **Suspend** and check **Evaluate and log** with an expression such as `Thread.currentThread().getName() + " balance=" + balance`. You get trace output without editing the code. It still slows the line down a little, so a very tight race may still hide.
 - **Use a condition** such as `Thread.currentThread().getName().equals("report")` to stop only in the thread you care about.
 - **Take a thread dump from the debugger.** The Debug toolbar has a **Get Thread Dump** action. It works while the app is running, not just when it's paused, so you can use it on a hang while debugging.
+
 The appendix covers the IDE's profiler and debugging a remote JVM.
 
 ---

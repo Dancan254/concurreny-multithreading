@@ -6,6 +6,7 @@
 - What the Java Memory Model promises, expressed as **happens-before** rules
 - What `volatile` fixes (visibility) and what it doesn't fix (atomicity)
 - How to publish an object safely to other threads
+- How to create a lazy singleton correctly: double-checked locking and the holder idiom
 
 ---
 
@@ -217,6 +218,112 @@ An object is **safely published** when other threads are guaranteed to see it fu
 - Put it into a concurrent collection (`ConcurrentHashMap`, `BlockingQueue` and so on).
 - Initialise it in a `static` initialiser. Class initialisation is thread-safe.
 
+### 5. Lazy initialisation: double-checked locking and the holder idiom
+
+Sometimes you want one shared instance of something expensive, created only the first time someone asks for it. The obvious code is check-then-act (Lesson 05), and making it both fast and correct is a classic interview question.
+
+`LazyInit.java` creates three lazy singletons, each from eight threads at once:
+
+```java
+void main() throws InterruptedException {
+    List<Thread> threads = new ArrayList<>();
+    for (int i = 0; i < 8; i++) {
+        threads.add(Thread.ofPlatform().start(() -> {
+            UnsafeLazy.instance();
+            Connections.instance();
+            Settings.instance();
+        }));
+    }
+    for (Thread thread : threads) {
+        thread.join();
+    }
+    IO.println("UnsafeLazy created  " + UnsafeLazy.CREATED.get() + " time(s)");
+    IO.println("Connections created " + Connections.CREATED.get() + " time(s)");
+    IO.println("Settings created    " + Settings.CREATED.get() + " time(s)");
+}
+
+static void slowConstructor() {
+    try {
+        Thread.sleep(50);
+    } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+    }
+}
+
+static class UnsafeLazy {
+    static final AtomicInteger CREATED = new AtomicInteger();
+    private static UnsafeLazy instance;
+
+    private UnsafeLazy() {
+        CREATED.incrementAndGet();
+        slowConstructor();
+    }
+
+    static UnsafeLazy instance() {
+        if (instance == null) {
+            instance = new UnsafeLazy();
+        }
+        return instance;
+    }
+}
+
+static class Connections {
+    static final AtomicInteger CREATED = new AtomicInteger();
+    private static volatile Connections instance;
+
+    private Connections() {
+        CREATED.incrementAndGet();
+        slowConstructor();
+    }
+
+    static Connections instance() {
+        Connections local = instance;
+        if (local != null) {
+            return local;
+        }
+        synchronized (Connections.class) {
+            if (instance == null) {
+                instance = new Connections();
+            }
+            return instance;
+        }
+    }
+}
+
+static class Settings {
+    static final AtomicInteger CREATED = new AtomicInteger();
+
+    private Settings() {
+        CREATED.incrementAndGet();
+        slowConstructor();
+    }
+
+    private static class Holder {
+        static final Settings INSTANCE = new Settings();
+    }
+
+    static Settings instance() {
+        return Holder.INSTANCE;
+    }
+}
+```
+
+```
+UnsafeLazy created  8 time(s)
+Connections created 1 time(s)
+Settings created    1 time(s)
+```
+
+(The classes are `static` because classes in a compact source file are otherwise inner classes, which can't be created from `static` methods.)
+
+**`UnsafeLazy`** is check-then-act: all eight threads saw `null` and each built its own instance. Making `instance()` `synchronized` fixes it, but then every call takes the lock forever, long after the instance exists.
+
+**`Connections`** uses **double-checked locking**: check without the lock (the fast path, once the instance exists), and only if it's still `null`, take the lock and check again. The second check matters because another thread may have created the instance while this one waited for the lock.
+
+The `volatile` is what makes it correct, and it's the part people forget. `instance = new Connections()` is three steps: allocate memory, run the constructor, assign the reference. Without `volatile`, the JIT or CPU may assign the reference *before* the constructor finishes. A second thread can then see a non-`null` `instance` on the unlocked first check and use a half-built object. You'll almost never see that happen in a test, which is why the bug survives. `volatile` forbids that reordering, and its happens-before edge publishes the finished object. (The local variable `local` just avoids reading the `volatile` field twice on the fast path.)
+
+**`Settings`** uses the **holder idiom**, and it's the one to prefer. The JVM only initialises the nested `Holder` class the first time `instance()` touches it, and class initialisation is guaranteed to be thread-safe and to happen exactly once (the last rule in the list above). That gives you lazy, safe creation with no `volatile`, no lock and no double check in your code. Use double-checked locking only when the instance is an instance field, where the holder idiom can't apply.
+
 ---
 
 ## Try it yourself
@@ -233,6 +340,7 @@ An object is **safely published** when other threads are guaranteed to see it fu
 - **Using `volatile` for counters.** `volatile` doesn't make `++` atomic.
 - **Adding `println` to "fix" a visibility bug.** `println` synchronizes internally, which accidentally creates happens-before edges and hides the bug. Remove the log line and the bug returns.
 - **Publishing mutable objects through a `volatile` reference and then mutating them.** The `volatile` covers the reference, not later changes to the object's fields.
+- **Double-checked locking without `volatile`.** Another thread can see the reference before the constructor has finished. Prefer the holder idiom.
 - **Assuming `long` and `double` writes are atomic.** Plain 64-bit writes may be split into two 32-bit halves on some JVMs. `volatile long` and `volatile double` are always atomic.
 
 ---
@@ -284,6 +392,15 @@ When the new value doesn't depend on the old one: plain assignments such as flag
 
 </details>
 
+**6. Double-checked locking already uses `synchronized`. Why does the `instance` field still need `volatile`?**
+
+<details>
+<summary>Reveal answer</summary>
+
+The first check reads `instance` *without* the lock, so `synchronized` gives that read no guarantees. Without `volatile`, the write of the reference can be reordered before the constructor's writes, and an unlocked reader can see a non-`null` reference to a half-built object. `volatile` forbids that reordering and creates a happens-before edge from the constructor to every reader. The holder idiom avoids the whole question.
+
+</details>
+
 ---
 
 ## Recap
@@ -292,5 +409,6 @@ When the new value doesn't depend on the old one: plain assignments such as flag
 - Edges come from locks, `volatile`, `start`, `join` and the `java.util.concurrent` classes.
 - `volatile` = **visibility** and ordering, **not** atomicity.
 - Publish immutable objects through a `volatile` or `final` field and replace them rather than mutating them.
+- For lazy singletons, prefer the holder idiom. Double-checked locking works only with `volatile`.
 
 **Next: [Lesson 08, `wait`, `notify` and guarded blocks](08-wait-and-notify.md)**

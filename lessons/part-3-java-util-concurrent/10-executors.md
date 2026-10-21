@@ -6,6 +6,7 @@
 - The `ExecutorService` API: `submit`, `execute`, `shutdown`, `shutdownNow` and `close`
 - The factory methods in `Executors`, and the trap hidden in each one
 - How to build a `ThreadPoolExecutor` with a bounded queue, named threads and a rejection policy
+- How a pool can deadlock on itself with no locks involved, and what to monitor on a pool in production
 
 ---
 
@@ -271,6 +272,82 @@ Exception in thread "pool-1-thread-1" java.lang.IllegalStateException: email fai
 
 "email failed" (submitted with `execute`) is printed by the default uncaught-exception handler. **"payment failed" (submitted with `submit`) vanishes without a trace.** `submit` catches the exception and stores it in the returned `Future`, and since nobody called `get()` on that `Future`, nobody ever sees it. That is the subject of the next lesson.
 
+### 5. Thread-starvation deadlock: a pool waiting on itself
+
+A task running in a pool submits a subtask and waits for its result. That looks harmless, but if it submits to the **same** pool, and every pool thread ends up waiting, nothing is left to run the subtasks. The pool hangs forever, and no lock is involved.
+
+`StarvationDeadlock.java` runs two report requests on a two-thread pool. Each request submits a "sales figures" subtask and waits for it, first with one shared pool and then with a separate pool for subtasks:
+
+```java
+void main() throws Exception {
+    try (ExecutorService requests = Executors.newFixedThreadPool(2, Thread.ofPlatform().name("request-", 1).factory());
+         ExecutorService subtasks = Executors.newFixedThreadPool(2, Thread.ofPlatform().name("subtask-", 1).factory())) {
+        IO.println("--- one shared pool ---");
+        handleTwoRequests(requests, requests);
+        IO.println("--- separate pools ---");
+        handleTwoRequests(requests, subtasks);
+    }
+}
+
+void handleTwoRequests(ExecutorService requestPool, ExecutorService subtaskPool) throws Exception {
+    List<Future<String>> reports = new ArrayList<>();
+    for (int request = 1; request <= 2; request++) {
+        int requestId = request;
+        reports.add(requestPool.submit(() -> buildReport(subtaskPool, requestId)));
+    }
+    for (Future<String> report : reports) {
+        IO.println(report.get());
+    }
+}
+
+String buildReport(ExecutorService subtaskPool, int requestId) throws InterruptedException, ExecutionException {
+    Future<String> sales = subtaskPool.submit(() -> "sales figures");
+    try {
+        return "request " + requestId + ": " + sales.get(1, TimeUnit.SECONDS);
+    } catch (TimeoutException e) {
+        return "request " + requestId + ": gave up, its subtask never got a thread";
+    }
+}
+```
+
+```
+--- one shared pool ---
+request 1: gave up, its subtask never got a thread
+request 2: gave up, its subtask never got a thread
+--- separate pools ---
+request 1: sales figures
+request 2: sales figures
+```
+
+With one shared pool, both threads are busy running requests, and both requests wait for subtasks that sit in the queue behind them. The subtask takes no time at all, yet it never runs. Only the one-second timeout lets this demo finish. With a plain `get()`, it would hang forever. With separate pools, the subtasks always have threads of their own.
+
+Why it's nasty in production:
+
+- **It depends on load.** One request at a time works fine, because a free thread runs the subtask. It only hangs when every thread is busy at once, so it passes your tests and fails under traffic.
+- **The JVM can't detect it.** There's no lock cycle, so a thread dump has no `Found one Java-level deadlock` section. You just see every pool thread `WAITING` in `FutureTask.get`.
+
+The fixes: never block a pool thread on work queued to the same pool. Use a separate pool for subtasks, run the outer work on the caller's thread, compose instead of blocking (`thenCompose`, Lesson 18), or use Fork/Join, whose `join()` runs other tasks while it waits (Lesson 19). With virtual threads and structured concurrency (Lessons 21 and 22), there's no fixed set of threads to run out of.
+
+### Watching a pool in production
+
+A pool that's about to fall over usually shows it in its numbers first. `ThreadPoolExecutor` exposes them:
+
+```java
+IO.println("threads=" + pool.getPoolSize()
+        + " active=" + pool.getActiveCount()
+        + " queued=" + pool.getQueue().size()
+        + " completed=" + pool.getCompletedTaskCount());
+```
+
+| Number | What it warns you about |
+|---|---|
+| Queue size growing | Tasks arrive faster than the pool finishes them. Latency grows with every queued task, long before memory runs out. |
+| Active count stuck at the maximum | Every thread is busy. If CPU is low at the same time, they're all waiting on something. |
+| Rejections | The queue and threads are full. There's no built-in counter, so count them in your own `RejectedExecutionHandler`. |
+| Time tasks spend queued | The part of latency the pool adds. Measure it by recording the submit time in the task. |
+
+In a Spring Boot app you rarely print these by hand. Micrometer's `ExecutorServiceMetrics` publishes them as metrics, so you can graph and alert on them.
+
 ---
 
 ## Try it yourself
@@ -290,6 +367,7 @@ Exception in thread "pool-1-thread-1" java.lang.IllegalStateException: email fai
 - **Creating a new pool per request.** A pool is meant to be long-lived and shared. Create it once.
 - **Using `submit` and ignoring the `Future`.** Exceptions disappear silently.
 - **Running blocking I/O on a small CPU-sized pool.** Every thread waits and throughput collapses.
+- **Tasks that wait on subtasks submitted to the same pool.** Under load, every thread waits and the pool hangs forever.
 
 ---
 
@@ -340,6 +418,15 @@ Only when someone calls `get()` on the returned `Future`, which throws an `Execu
 
 </details>
 
+**6. A service hangs under load. A thread dump shows every thread of one pool `WAITING` in `FutureTask.get`, and there's no "Found one Java-level deadlock" section. What's the likely cause?**
+
+<details>
+<summary>Reveal answer</summary>
+
+A thread-starvation deadlock. The pool's tasks submitted subtasks to the same pool and are blocked waiting for them, but every thread is taken, so the subtasks never run. No lock cycle is involved, which is why the JVM doesn't report it. Give subtasks their own pool, or stop blocking inside pool threads.
+
+</details>
+
 ---
 
 ## Recap
@@ -348,5 +435,6 @@ Only when someone calls `get()` on the returned `Future`, which throws an `Execu
 - Shut pools down. Try-with-resources (`close()`) is the easiest way.
 - The `Executors` factories hide unbounded queues or unbounded threads. In production, build a `ThreadPoolExecutor` with a bounded queue, named threads and a rejection policy.
 - `submit` stores exceptions in the `Future`, and `execute` sends them to the uncaught handler.
+- Never block a pool thread on work queued to the same pool, and watch queue size, active threads and rejections in production.
 
 **Next: [Lesson 11, `Callable` and `Future`](11-callable-and-future.md)**

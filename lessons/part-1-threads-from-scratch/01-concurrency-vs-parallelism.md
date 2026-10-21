@@ -5,6 +5,7 @@
 - The difference between concurrency and parallelism, and why people mix them up
 - What a process is, what a thread is, and what they share
 - Why threads help when a program is *waiting* (I/O-bound) and when it is *computing* (CPU-bound), and why the reasons differ
+- Why the serial part of a program limits how much more cores can help (Amdahl's law)
 
 ---
 
@@ -98,6 +99,24 @@ Why add threads at all? It depends on what your task spends its time doing.
 
 - **I/O-bound**: the task mostly *waits* for a database, an HTTP call, a disk or a sleep. Threads help because while one waits, another runs. You can usefully have far more threads than cores.
 - **CPU-bound**: the task mostly *computes*, like crunching numbers, compressing or hashing. Threads help only up to the number of cores. After that, extra threads just take turns on the same cores.
+
+### Amdahl's law: the serial part sets the limit
+
+Even with unlimited cores, a program only gets faster in the parts that can run in parallel. Anything that must happen one step at a time, such as reading the input, merging the results, or waiting for a lock that every thread needs, runs at the same speed no matter how many cores you add.
+
+**Amdahl's law** puts a number on it. If a fraction *s* of the work is serial, the best possible speedup on *n* cores is:
+
+```
+speedup = 1 / (s + (1 - s) / n)
+```
+
+| Serial part | 4 cores | 12 cores | Unlimited cores |
+|---|---|---|---|
+| 5% | 3.5× | 7.7× | 20× |
+| 10% | 3.1× | 5.7× | 10× |
+| 25% | 2.3× | 3.2× | 4× |
+
+Look at the last column. With 10% serial work, a thousand cores can't make the program more than 10 times faster. Shrinking the serial part, for example by holding locks for less time, often helps more than adding threads. Keep this in mind in Part 2: every lock that all threads must take adds to the serial part.
 
 ---
 
@@ -315,6 +334,15 @@ They share the heap: every object and every static field. Each thread has its ow
 
 </details>
 
+**6. 20% of a job can't be parallelised. What's the most speedup you can ever get, however many cores you add?**
+
+<details>
+<summary>Reveal answer</summary>
+
+5×. By Amdahl's law, the speedup can never exceed 1 / *s*, and 1 / 0.2 = 5. Even with infinite cores, the serial 20% still takes the same time.
+
+</details>
+
 ---
 
 ## Recap
@@ -322,6 +350,7 @@ They share the heap: every object and every static field. Each thread has its ow
 - **Concurrency** is structuring overlapping tasks. **Parallelism** is executing tasks at the same instant on multiple cores.
 - A **process** has isolated memory. **Threads** inside it share the heap and each have a private stack.
 - Threads help I/O-bound work by overlapping the waits, and CPU-bound work only up to the core count.
+- **Amdahl's law**: the serial part of a job limits the speedup, whatever the number of cores.
 - The scheduler decides the order threads run in. Never rely on it.
 
 **Next: [Lesson 02, Your first thread](02-your-first-thread.md)**

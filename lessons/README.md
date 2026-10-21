@@ -1,6 +1,6 @@
 # Java Concurrency and Multithreading: The Course
 
-This course has 27 lessons. It starts with "I have never started a thread" and ends with a program that fetches and processes work concurrently on virtual threads, with executors, concurrent collections and `CompletableFuture` doing their jobs along the way.
+This course has 29 lessons. It starts with "I have never started a thread" and ends with a program that fetches and processes work concurrently on virtual threads, with executors, concurrent collections and `CompletableFuture` doing their jobs along the way.
 
 Most concurrency tutorials start at `ExecutorService` and never explain why `counter++` is broken. This one builds from the ground up. You create raw threads, you break things on purpose with race conditions, deadlocks and lost updates, and then you learn the tool Java provides to fix each problem. By the time you reach virtual threads and structured concurrency, you know what problem they solve.
 
@@ -46,7 +46,7 @@ flowchart LR
     P2 --> P3["Part 3<br/>java.util.concurrent"]
     P3 --> P4["Part 4<br/>Async and parallel"]
     P4 --> P5["Part 5<br/>Modern Java"]
-    P5 --> P6["Part 6<br/>Final exam"]
+    P5 --> P6["Part 6<br/>Final exam and interviews"]
 ```
 
 ---
@@ -109,11 +109,13 @@ flowchart LR
 | B | [Appendix: JDK Mission Control](appendix-jdk-mission-control.md) |
 | 25 | [Capstone: a concurrent word counter](part-5-modern-java/25-capstone.md) |
 
-## Part 6: Final Exam
+## Part 6: Final Exam and Interviews
 
 | # | Lesson |
 |---|---|
 | 26 | [Final exam](part-6-final-exam/26-final-exam.md) |
+| 27 | [Interview questions](part-6-final-exam/27-interview-questions.md): junior, mid and senior, including profiling |
+| 28 | [Spot the bug](part-6-final-exam/28-spot-the-bug.md): interview code-reading questions by level |
 
 ---
 

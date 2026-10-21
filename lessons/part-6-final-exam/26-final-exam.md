@@ -378,4 +378,4 @@ The scope cancels A by interrupting it, and `join()` throws `FailedException` wi
 - **The `java.util.concurrent` package Javadoc.** Its "Memory Consistency Properties" section lists every happens-before guarantee.
 - **JEP 444 (virtual threads), JEP 491 (no pinning in `synchronized`), JEP 505 (structured concurrency) and JEP 506 (scoped values).**
 
-[Back to the course index](../README.md)
+**Next: [Lesson 27, Interview questions](27-interview-questions.md)**

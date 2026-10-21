@@ -55,7 +55,7 @@ Blocking a virtual thread is cheap. Blocking a carrier would be expensive, but t
 | | Platform thread | Virtual thread |
 |---|---|---|
 | Backed by | One OS thread for its whole life | Nothing permanent. Borrows a carrier while running. |
-| Creation cost | Around a millisecond, plus stack memory | Microseconds, and a stack that grows only as needed |
+| Creation cost | A system call, typically tens of microseconds, plus a reserved stack | A small heap object, many times cheaper, with a stack that grows only as needed |
 | How many | Thousands | Millions |
 | Blocking | Ties up an OS thread | Unmounts, and the carrier moves on |
 | Daemon | Your choice | Always a daemon |
