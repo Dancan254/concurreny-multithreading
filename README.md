@@ -1,21 +1,15 @@
+[![Java Concurrency. From your first Thread to virtual threads. 29 lessons and 97 programs you can run.](docs/images/banner.png)](lessons/part-0-setup/00-running-the-samples.md)
+
 <div align="center">
 
-# Java Concurrency & Multithreading
+**A free course that starts with a broken counter and ends with virtual threads.**<br>
+29 lessons, 97 programs you can run, a quiz in every lesson and a final exam.
 
-### From your first `Thread` to virtual threads and structured concurrency
+### [Start with lesson 00 →](lessons/part-0-setup/00-running-the-samples.md)
 
-**29 lessons · 97 runnable programs · a quiz in every lesson · one final exam · interview prep**
-
-[![Java](https://img.shields.io/badge/Java-25_LTS-f0196a?style=for-the-badge&logo=openjdk&logoColor=white)](https://openjdk.org/projects/jdk/25/)
-[![Build](https://img.shields.io/badge/build_tool-none_needed-12121f?style=for-the-badge&logo=apachemaven&logoColor=white)](#run-any-sample-in-one-command)
-[![Lessons](https://img.shields.io/badge/lessons-29-f0196a?style=for-the-badge&logo=bookstack&logoColor=white)](lessons/README.md)
-[![Samples](https://img.shields.io/badge/samples-97_verified-12121f?style=for-the-badge&logo=checkmarx&logoColor=white)](#every-sample-is-verified)
-
-[**Start the course →**](lessons/README.md) &nbsp;·&nbsp; [Final exam](lessons/part-6-final-exam/26-final-exam.md) &nbsp;·&nbsp; [Interview questions](lessons/part-6-final-exam/27-interview-questions.md) &nbsp;·&nbsp; [Capstone](lessons/part-5-modern-java/25-capstone.md)
+[The path](#the-path) · [Run a sample](#run-any-sample-in-one-command) · [Final exam](lessons/part-6-final-exam/26-final-exam.md) · [Interview questions](lessons/part-6-final-exam/27-interview-questions.md)
 
 </div>
-
----
 
 ## Why this course
 
@@ -51,27 +45,12 @@ Every lesson ends with exercises, the **common mistakes that bite in production*
 </tr>
 </table>
 
----
-
 ## The path
 
-```mermaid
-flowchart LR
-    P0["Part 0<br/>Setup"] --> P1["Part 1<br/>Threads"]
-    P1 --> P2["Part 2<br/>Shared state"]
-    P2 --> P3["Part 3<br/>j.u.concurrent"]
-    P3 --> P4["Part 4<br/>Async & parallel"]
-    P4 --> P5["Part 5<br/>Modern Java"]
-    P5 --> P6["Part 6<br/>Final exam and interviews"]
+![Seven parts, from 0 to 6: set up, threads from scratch, shared state, java.util.concurrent, async and parallel, modern Java, then the exam and interviews.](docs/images/roadmap.png)
 
-    style P0 fill:#12121f,stroke:#f0196a,color:#fff
-    style P1 fill:#12121f,stroke:#f0196a,color:#fff
-    style P2 fill:#12121f,stroke:#f0196a,color:#fff
-    style P3 fill:#12121f,stroke:#f0196a,color:#fff
-    style P4 fill:#12121f,stroke:#f0196a,color:#fff
-    style P5 fill:#12121f,stroke:#f0196a,color:#fff
-    style P6 fill:#f0196a,stroke:#f0196a,color:#fff
-```
+Finished this one? The sequel is [JVM Internals](https://github.com/Dancan254/jvm-internals).
+
 
 <details open>
 <summary><b>Part 0 · Setup</b></summary>
@@ -160,8 +139,6 @@ flowchart LR
 
 </details>
 
----
-
 ## Run any sample in one command
 
 All you need is **JDK 25**.
@@ -187,8 +164,6 @@ void main() throws InterruptedException {
 
 > [!NOTE]
 > Lesson 22 uses `StructuredTaskScope`, which is still a **preview** API in Java 25. Run those samples with `java --enable-preview File.java`.
-
----
 
 ## How every lesson is built
 
@@ -220,8 +195,6 @@ A taste of the quizzes:
 >
 > </details>
 
----
-
 ## Every sample is verified
 
 Every program in the course was run on JDK 25, and every output block in the lessons comes from a real run, not from memory. Where output changes from run to run (thread interleaving, timings), the lesson says so.
@@ -233,8 +206,6 @@ Every program in the course was run on JDK 25, and every output block in the les
 | No pinning inside `synchronized` (JEP 491) | Final | Lesson 21 |
 | `ScopedValue` (JEP 506) | Final | Lessons 16, 22 |
 | `StructuredTaskScope` (JEP 505) | Preview | Lesson 22 |
-
----
 
 ## Repository layout
 
@@ -259,8 +230,6 @@ concurreny-multithreading/
     └── synchronizedkey/             ← synchronized methods vs blocks
 ```
 
----
-
 ## Further reading
 
 - **Jay Wang**, *Java Concurrency and Parallelism* (Packt). Chapters 1–5 cover the same ground as this course, and later chapters take it into cloud patterns.
@@ -278,3 +247,7 @@ If this helped you finally understand `volatile`, give the repo a star.
 [**Start with Lesson 00 →**](lessons/part-0-setup/00-running-the-samples.md)
 
 </div>
+
+## Who made this
+
+**Ian Dancan** ([@your_javaguy](https://www.youtube.com/@your_javaguy)), a backend engineer in Nairobi who teaches Java and Spring Boot.
